@@ -94,6 +94,23 @@ workflows that commit badges and sidecars as well, and block them.
 submission reproduce its hash and metrics, and then starts the Hugging Face mirror.
 Run it by hand to process every submission that has no sidecar.
 
+## Reproduction
+
+Matching metrics do not prove that a model was run. To raise a verified submission to
+"reproduced", run a random sample again with the PUMA client and push the result:
+
+```bash
+puma community reproduce submissions/<id>.json --record
+git add submissions/<id>.verified.json
+git commit -m "data(community): reproduce a sample of <id>"
+git push origin main
+```
+
+By default, 18 of 20 answers must coincide: they can change with the hardware or the
+Ollama version. If the command cannot check the submission, nothing is recorded. If
+the answers do not coincide, repeat with a larger `--sample` and ask the submitter
+before drawing conclusions.
+
 ## Badge refresh
 
 `update-badges.yml` runs on every push to `main` that touches

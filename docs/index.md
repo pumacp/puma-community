@@ -119,7 +119,8 @@ field-by-field tour.
     4. **Predictions, when included** — the hash is recomputed, and also the metrics for scenarios with labels in `reference/`.
 
 Submissions made with PUMA 4.0.1 or earlier carry no predictions, so their
-metrics are the submitter's word. The leaderboard shows which ones are verified.
+metrics are the submitter's word. The leaderboard shows which ones are verified, and
+which ones were also reproduced: a maintainer ran a random sample again.
 
 ## The mirror network
 
