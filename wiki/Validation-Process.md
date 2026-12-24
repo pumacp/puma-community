@@ -12,32 +12,29 @@ branch on `pumacp/puma-community` if you have write access) targeting
 The PR description embeds a human-readable summary of the submission and a
 link to the integrity hash.
 
-## Step 2 — Schema validation
+## Step 2 — Validation
 
-The `validate-submission` workflow runs `jsonschema` against
-`schema/submission.v1.json` (Draft 2020-12). It checks:
+The `validate-submission` workflow checks:
 
-- Every required field is present.
-- Every field is of the declared type.
-- Every numeric field is inside its declared range.
-- The submitter alias is non-empty and ASCII-printable.
-- The PUMA version matches the supported range.
+- The files: only a new `<id>.json` and its `<id>.predictions.jsonl`.
+- The JSON Schema (`schema/submission.v1.json`, Draft 2020-12).
+- The consistency of dates, latencies, consent and the metric of the scenario.
+- Personal data in the free-text fields.
 
-Typical duration: ~30 seconds.
+## Step 3 — Predictions
 
-## Step 3 — Integrity verification
+If the predictions are included, the same workflow recomputes their SHA-256 and,
+for scenarios with labels in `reference/`, F1-macro and accuracy. If they differ
+from the declared values, the check fails. PUMA sends the predictions from version
+4.1.0 on; earlier submissions are reviewed by hand.
 
-The same workflow recomputes the SHA-256 hash over the submission's
-predictions summary and compares it to the declared hash. If they differ,
-the submission is rejected — this catches both accidental file corruption
-and any deliberate edit to the metrics after generation.
+This does not prove that a model was run: the labels are public.
 
-## Step 4 — Auto-merge
+## Step 4 — Merge
 
-If schema validation and integrity verification both pass, the
-`auto-merge-valid` workflow merges the PR automatically. There is no human
-gate in the path because the validation is fully deterministic — the same
-input always produces the same accept/reject decision.
+A maintainer reviews and merges the submission. After the merge, the
+`verify-submission` workflow adds `<id>.verified.json` if the predictions
+reproduced the hash and the metrics. The leaderboard then shows it as verified.
 
 ## Step 5 — Badge update
 

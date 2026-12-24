@@ -1,114 +1,109 @@
-"""Verify integrity of newly added submissions via the PUMA Verifier Space.
+"""Write ``<id>.verified.json`` for the submissions that can be verified.
 
-For each submission JSON added in the latest commit (HEAD~1..HEAD, excluding
-*.verified.json), calls the Verifier Space and writes a sidecar
-<id>.verified.json only when the Verifier reports ``verified``. Every other
-status is logged and no sidecar is written. Existing submission files are
-never re-verified.
+A submission is verified when its predictions are in ``submissions/`` and both the hash
+and the metrics recomputed from them match the record. A submission that only gives a
+``raw_predictions_url`` has its hash checked by the Verifier Space. Anything else is
+logged and gets no sidecar. Submissions that already have a sidecar are skipped.
+
+By default only the submissions added in the latest push are read; ``--all`` reads every one.
 """
 from __future__ import annotations
 
+import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
-from gradio_client import Client
+from validate_submissions import RECORD, validate
 
 VERIFIER_SPACE = "pumaproject/puma-verifier"
 
 
-def added_submissions() -> list[Path]:
-    """Return submission JSONs added in the latest commit.
-
-    Raises ``subprocess.CalledProcessError`` when the diff cannot be computed
-    (for example, no parent commit); the caller treats that as a failure
-    instead of falling back to every file in ``submissions/``.
-    """
-    result = subprocess.run(
-        [
-            "git", "diff", "--name-only", "--diff-filter=A",
-            "HEAD~1", "HEAD", "--", "submissions/",
-        ],
+def added_submissions(before: str) -> list[Path]:
+    """Return the submission records added since ``before``."""
+    out = subprocess.run(
+        ["git", "diff", "--name-only", "--diff-filter=A", before, "HEAD", "--", "submissions/"],
         capture_output=True, text=True, check=True,
+    ).stdout
+    return [Path(line) for line in out.splitlines() if RECORD.fullmatch(line)]
+
+
+def ask_space(submission: dict) -> tuple[str, str]:
+    """Return (status, message) of the Verifier Space for a raw_predictions_url."""
+    from gradio_client import Client
+
+    client = Client(VERIFIER_SPACE, token=os.environ.get("HF_TOKEN"))
+    result = client.predict(
+        submission["raw_predictions_url"],
+        submission["integrity"]["predictions_summary_hash"],
+        api_name="/verify",
     )
-    paths = []
-    for line in result.stdout.splitlines():
-        if line.endswith(".verified.json") or not line.endswith(".json"):
-            continue
-        p = Path(line)
-        if p.exists():
-            paths.append(p)
-    return paths
+    return result.get("status", "error"), result.get("message", "")
+
+
+def verify(path: Path) -> tuple[str, str]:
+    submission = json.loads(path.read_text(encoding="utf-8"))
+    if path.with_name(f"{path.stem}.predictions.jsonl").exists():
+        errors, note = validate(path.parent, path.stem)
+        if errors:
+            return "mismatch", "; ".join(errors)
+        verified = note == "hash and metrics recomputed"
+        return ("verified" if verified else "not_applicable"), note
+    if submission.get("raw_predictions_url"):
+        return ask_space(submission)
+    return "not_applicable", "no predictions to check"
 
 
 def main() -> int:
-    token = os.environ.get("HF_TOKEN")
-    if not token:
-        print("ERROR: HF_TOKEN not set", file=sys.stderr)
-        return 1
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument("--all", action="store_true", help="read every submission")
+    parser.add_argument("--before", default="HEAD~1", help="commit before the push")
+    args = parser.parse_args()
+    # GitHub sends zeros when a branch is new: there is no previous commit.
+    before = "HEAD~1" if re.fullmatch(r"0*", args.before) else args.before
 
-    try:
-        changes = added_submissions()
-    except subprocess.CalledProcessError as e:
-        print(
-            f"ERROR: cannot list submissions added in HEAD~1..HEAD: {e.stderr.strip()}",
-            file=sys.stderr,
-        )
-        return 1
-    if not changes:
-        print("No newly added submissions to verify.")
-        return 0
-
-    print(f"Found {len(changes)} submission(s) to verify.")
-    client = Client(VERIFIER_SPACE, token=token)
-
-    exit_code = 0
-    for submission_path in changes:
-        print(f"\n→ {submission_path}")
+    if args.all:
+        paths = [p for p in sorted(Path("submissions").glob("*.json")) if RECORD.fullmatch(str(p))]
+    else:
         try:
-            with open(submission_path) as f:
-                submission = json.load(f)
-        except Exception as e:
-            print(f"  ERROR reading: {e}")
-            exit_code = 1
+            paths = added_submissions(before)
+        except subprocess.CalledProcessError as exc:
+            print(f"ERROR: cannot list the added submissions: {exc.stderr.strip()}", file=sys.stderr)
+            return 1
+
+    failed = 0
+    for path in paths:
+        sidecar = path.with_name(f"{path.stem}.verified.json")
+        if sidecar.exists():
             continue
-
-        url = submission.get("raw_predictions_url") or ""
-        integrity = submission.get("integrity") or {}
-        declared = integrity.get("predictions_summary_hash") or ""
-
         try:
-            result = client.predict(url, declared, api_name="/verify")
-        except Exception as e:
-            print(f"  ERROR calling verifier: {e}")
-            exit_code = 1
+            status, message = verify(path)
+        except Exception as exc:  # one failure must not stop the others
+            print(f"{path.stem}: ERROR {type(exc).__name__}")
+            failed = 1
             continue
-
-        status = result.get("status")
-        if status != "verified":
-            print(f"  status={status}: {result.get('message', '')} (no sidecar written)")
-            continue
-
-        sidecar_path = submission_path.with_name(
-            submission_path.stem + ".verified.json"
-        )
-        with open(sidecar_path, "w") as f:
-            json.dump({
-                "submission_id": submission.get(
-                    "submission_id", submission_path.stem
-                ),
-                "verified": True,
-                "status": status,
-                "computed_hash": result["computed_hash"],
-                "declared_hash": result["declared_hash"],
-                "message": result["message"],
-                "verifier_space": VERIFIER_SPACE,
-            }, f, indent=2)
-        print(f"  ✓ status={status} → {sidecar_path}")
-
-    return exit_code
+        print(f"{path.stem}: {status} ({message})")
+        if status == "verified":
+            digest = json.loads(path.read_text(encoding="utf-8"))["integrity"]["predictions_summary_hash"]
+            sidecar.write_text(
+                json.dumps(
+                    {
+                        "submission_id": path.stem,
+                        "verified": True,
+                        "status": status,
+                        "computed_hash": digest,
+                        "declared_hash": digest,
+                        "message": message,
+                    },
+                    indent=2,
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+    return failed
 
 
 if __name__ == "__main__":

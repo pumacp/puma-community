@@ -125,8 +125,7 @@ of the open-source PUMA Benchmark Tool. PUMA evaluates local, open-weight
 language models on ICT Project Management tasks — issue triage, story-point
 estimation, backlog prioritisation — and produces a self-contained JSON
 report for every run. This repository accepts those reports as Pull Requests,
-validates each one against the published schema, and merges the valid ones
-automatically. The merged archive is mirrored outward to Hugging Face
+validates each one automatically, and a maintainer merges the valid ones. The merged archive is mirrored outward to Hugging Face
 Datasets, Zenodo, and Kaggle so that downstream researchers and tool builders
 can consume the data anywhere it is convenient.
 
@@ -180,13 +179,13 @@ archives.
 
 Every Pull Request that adds or modifies a file under `submissions/` is
 processed by the [`validate-submission`](.github/workflows/validate-submission.yml)
-GitHub Actions workflow. The workflow validates the JSON against
-`schema/submission.v1.json` and verifies that the filename matches the
-`submission_id` field. Valid PRs receive the `valid` label and are
-auto-merged with the squash strategy by the
-[`auto-merge-valid`](.github/workflows/auto-merge-valid.yml) workflow. Invalid
-PRs receive the `invalid` label and a sticky comment summarising the failure;
-fix the issue locally, push a new commit, and the workflow re-runs.
+GitHub Actions workflow. It checks the JSON against
+`schema/submission.v1.json`, its internal consistency and the absence of
+personal data. If the pull request includes the predictions, it also
+recomputes the hash and, for scenarios with labels in `reference/`, the
+metrics. The result is the check itself, with the details in its summary. If it
+fails, fix the issue locally and push a new commit. A maintainer reviews and
+merges the valid ones.
 
 After merge, the [`update-badges`](.github/workflows/update-badges.yml)
 workflow refreshes the four dynamic counts shown in the badge row above

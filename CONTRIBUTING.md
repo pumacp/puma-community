@@ -62,6 +62,10 @@ Save your JSON file as `submissions/<submission_id>.json` where
 PRs where the filename does not match the `submission_id` field inside the
 JSON.
 
+Add the predictions as `submissions/<submission_id>.predictions.jsonl`, one JSON
+object per line with `instance_id`, `predicted_label`, `predicted_value` and
+`prompt_hash`. `puma share-results --dry-run` writes both files.
+
 ### 2. Schema validation
 
 Validate locally before opening the PR. The same schema runs in CI:
@@ -71,7 +75,9 @@ pip install jsonschema==4.23.0
 python -m jsonschema -i submission.json schema/submission.v1.json
 ```
 
-If the command exits silently, your submission is well-formed.
+If the command exits silently, your submission is well-formed. To run every
+check, commit the files to a branch and run
+`python scripts/validate_submissions.py --base origin/main`.
 
 ### 3. Pull Request title
 
@@ -95,7 +101,8 @@ the tool that generated the payload, and the three confirmation checkboxes.
 
 Fork this repository, push your branch named `submission/<submission_id>`
 to your fork, and open the PR against `main`. The validation workflow runs
-automatically; expect a comment within a minute.
+automatically and shows its result as a check on the pull request. The first
+submission of a new contributor waits until a maintainer allows it to run.
 
 ---
 
@@ -111,14 +118,16 @@ A submission is rejected when **any** of the following holds:
   first is the safest way to catch this before the PR opens.
 - The `submission_id` already exists in the repository. Submissions are
   immutable; corrections must use a fresh `submission_id`.
-- The `predictions_summary_hash` cannot be reproduced from the predictions
-  the submitter claims to have run. The PUMA tool computes this hash
-  deterministically; tampering with the JSON after the fact is detectable.
+- The predictions are included and do not reproduce the
+  `predictions_summary_hash` or the metrics.
+- The predictions are missing and the PUMA version is 4.1.0 or later. Earlier
+  versions do not send them; a maintainer reviews those by hand.
+- The pull request adds or changes any other file.
 - The model is on the PUMA tool's exclusion list or pending-validation
   list. See `docs/maintainer-guide.md` for the canonical list location.
 
 If your PR is rejected, fix the issue locally and push a new commit; the
-workflow re-runs and the labels update automatically.
+workflow runs again.
 
 ---
 

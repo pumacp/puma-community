@@ -98,5 +98,5 @@ production trigger by uncommenting the leading block in the YAML file:
 ```
 
 After uncommenting, the workflow fires automatically on every push to
-`main` that touches `submissions/*.json` — i.e. every time the
-auto-merge workflow accepts a new submission.
+`main` that touches `submissions/*.json` — i.e. every time a submission
+is merged.

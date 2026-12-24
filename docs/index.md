@@ -57,9 +57,9 @@ their own hardware, generate a submission, and publish it here for others to
 discover, cite, and reproduce.
 
 The hub is **serverless by design**: all of its infrastructure runs on free
-services — GitHub Actions for validation and merge, Hugging Face Spaces for the
+services — GitHub Actions for validation, Hugging Face Spaces for the
 leaderboard and verifier, and Zenodo for DOI-backed archival. Submissions are
-auto-validated against a JSON Schema, auto-merged when valid, and mirrored
+validated automatically, merged by a maintainer, and mirrored
 outward to external archives so downstream researchers and tool builders can
 find them where they already work.
 
@@ -74,24 +74,22 @@ find them where they already work.
 ## The submission pipeline
 
 ```text
-puma share-results  →  PR (submissions/<id>.json)  →  validate-submission CI
-        │                                                      │
-        │                                              valid?  ├─ no → "invalid" label + comment
-        ▼                                                      ▼ yes
-  local JSON package                                    "valid" label
-                                                               │
-                                          auto-merge-valid  →  main  →  update-badges
-                                                               │
-                              mirrors (HF / Zenodo / Kaggle) ──┤── notifiers (Discord / Telegram)
-                                                               │
-                                              verify-submission → <id>.verified.json
+puma share-results  →  PR (submissions/<id>.json + <id>.predictions.jsonl)
+                                    │
+                        validate-submission (check)
+                                    │
+                          maintainer review  →  main  →  update-badges
+                                                  │
+                 mirrors (HF / Zenodo / Kaggle) ──┤── notifiers (Discord / Telegram)
+                                                  │
+                             verify-submission → <id>.verified.json
 ```
 
 1. Run `puma share-results --dry-run` locally — this generates the submission JSON.
 2. Open a pull request adding `submissions/<id>.json`.
-3. The **validate-submission** workflow checks schema, filename, and integrity hash.
-4. Valid PRs receive the `valid` label.
-5. The **auto-merge-valid** workflow squash-merges them into `main`.
+3. The **validate-submission** workflow checks the schema, consistency, personal data and, if the predictions are included, the hash and the metrics.
+4. The result appears as a check on the pull request.
+5. A maintainer reviews and merges it.
 6. The **update-badges** workflow refreshes the live counters.
 7. **Mirror** workflows (when secrets are configured) propagate to Hugging Face, Zenodo, and Kaggle.
 8. **Notify** workflows (when secrets are configured) announce to Discord and Telegram.
@@ -114,13 +112,14 @@ field-by-field tour.
 
 ## Validation guarantees
 
-!!! info "Every merged submission satisfies three guarantees"
+!!! info "What is checked before a submission is merged"
     1. **Schema conformance** — validates against `schema/submission.v1.json` (JSON Schema Draft 2020-12).
-    2. **Filename consistency** — the file name must match the `submission_id` field.
-    3. **Integrity** — `predictions_summary_hash` is recomputed server-side and compared to the declared value.
+    2. **Consistency** — file name, dates, latencies and the metric of the scenario.
+    3. **Personal data** — the free-text fields are scanned.
+    4. **Predictions, when included** — the hash is recomputed, and also the metrics for scenarios with labels in `reference/`.
 
-PRs that fail any guarantee receive the `invalid` label with a sticky comment
-summarizing the failure.
+Submissions made with PUMA 4.0.1 or earlier carry no predictions, so their
+metrics are the submitter's word. The leaderboard shows which ones are verified.
 
 ## The mirror network
 

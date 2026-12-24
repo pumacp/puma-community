@@ -96,7 +96,7 @@ Minimal example:
 This dataset is built on a **transparency, not gatekeeping** principle:
 
 - Every submission carries enough metadata to reproduce the run locally
-- An optional `raw_predictions_url` allows the [verifier Space](https://huggingface.co/spaces/pumaproject/puma-verifier) to recompute the SHA-256 over the predictions and emit a `verified: true` sidecar in GitHub
+- Submissions that include their predictions are checked after the merge: the SHA-256 and, for scenarios with public labels, the metrics are recomputed. If they match, a `<submission_id>.verified.json` file is added
 - Verification is **integrity-only** — it does not re-execute the model
 - Unverified submissions remain visible but are flagged in the leaderboard
 
