@@ -8,39 +8,26 @@ on:
       # existing files reach the immutability guard below.
       - 'submissions/**'
 
+# Pull requests from forks always get a read-only token, so this workflow must
+# not label or comment. The result is the check itself plus the job summary.
 permissions:
   contents: read
-  pull-requests: write
-  issues: write
 
 jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - name: Drop the valid label when new commits are pushed
-        if: github.event.action == 'synchronize'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          set -euo pipefail
-          LABELS=$(gh pr view "$PR_NUMBER" --repo "${{ github.repository }}" \
-            --json labels --jq '.labels[].name')
-          if echo "$LABELS" | grep -qx 'valid'; then
-            gh pr edit "$PR_NUMBER" --repo "${{ github.repository }}" --remove-label valid
-            echo "Removed the valid label; the new head is validated below."
-          fi
-
       - name: Check out PR head
         uses: actions/checkout@v4
         with:
+          # Full history of every branch: the diffs below need the merge base.
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Refuse changes to existing submission files
         run: |
           set -euo pipefail
           BASE="origin/${{ github.base_ref }}"
-          git fetch origin "${{ github.base_ref }}" --depth=1 || true
           git diff --name-status "${BASE}...HEAD" -- 'submissions/' > submission-changes.txt
           NOT_ADDED=$(awk '$1 != "A"' submission-changes.txt)
           if [ -n "$NOT_ADDED" ]; then
@@ -66,8 +53,7 @@ jobs:
         run: |
           set -euo pipefail
           BASE="origin/${{ github.base_ref }}"
-          git fetch origin "${{ github.base_ref }}" --depth=1 || true
-          FILES=$(git diff --name-only --diff-filter=AM "${BASE}...HEAD" -- 'submissions/*.json' || true)
+          FILES=$(git diff --name-only --diff-filter=AM "${BASE}...HEAD" -- 'submissions/*.json')
           echo "files<<EOF" >> "$GITHUB_OUTPUT"
           echo "$FILES" >> "$GITHUB_OUTPUT"
           echo "EOF" >> "$GITHUB_OUTPUT"
@@ -141,43 +127,32 @@ jobs:
               sys.exit(1)
           PY
 
-      - name: Label PR valid
-        if: success() && steps.changed.outputs.files != ''
-        uses: actions-ecosystem/action-add-labels@18f1af5e3544586314bbe15c0273249c770b2daf # v1.1.3
-        with:
-          labels: valid
-
-      - name: Label PR invalid
-        if: failure()
-        uses: actions-ecosystem/action-add-labels@18f1af5e3544586314bbe15c0273249c770b2daf # v1.1.3
-        with:
-          labels: invalid
-
-      - name: Read validation errors
-        id: error_body
-        if: failure()
+      - name: Write the job summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          CHANGED_FILES: ${{ steps.changed.outputs.files }}
         run: |
           set -euo pipefail
-          if [ -f validation-errors.txt ]; then
-            BODY=$(cat validation-errors.txt)
-          else
-            BODY="Validation failed before producing a detailed report; see the workflow log."
-          fi
           {
-            echo "body<<EOF"
-            echo "## Submission validation failed"
-            echo
-            echo '```'
-            echo "$BODY"
-            echo '```'
-            echo
-            echo "Fix the issues locally, push a new commit, and the workflow will re-run."
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Post sticky comment on failure
-        if: failure()
-        uses: marocchino/sticky-pull-request-comment@v2
-        with:
-          header: puma-community-validation
-          message: ${{ steps.error_body.outputs.body }}
+            if [ "$JOB_STATUS" = "success" ] && [ -n "$CHANGED_FILES" ]; then
+              echo "## Submission is valid"
+              echo
+              echo "A maintainer will review and merge it."
+            elif [ "$JOB_STATUS" = "success" ]; then
+              echo "## No submission JSON to validate"
+            else
+              echo "## Submission validation failed"
+              echo
+              echo '```'
+              if [ -f validation-errors.txt ]; then
+                cat validation-errors.txt
+                echo
+              else
+                echo "No detailed report was produced; see the workflow log."
+              fi
+              echo '```'
+              echo
+              echo "Fix the issues locally and push a new commit; the workflow runs again."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
