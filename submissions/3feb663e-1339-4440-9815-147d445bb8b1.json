@@ -1,0 +1,61 @@
+{
+  "hardware_profile": {
+    "cpu_cores": 8,
+    "cpu_model": "x86_64",
+    "gpu_model": "NVIDIA GeForce GTX 1650 with Max-Q Design",
+    "gpu_vram_gb": 4,
+    "os": "Linux",
+    "profile_id": "cpu-lite",
+    "ram_gb": 15
+  },
+  "integrity": {
+    "payload_signature": null,
+    "predictions_summary_hash": "f06d0c4aebea27fcc276858acfb014928b31c4ad188db44fb62b7e22d5b19d09",
+    "verification_status": "self-attested"
+  },
+  "metrics": {
+    "accuracy": null,
+    "confusion_matrix": null,
+    "ece": null,
+    "f1_macro": null,
+    "f1_per_class": null,
+    "mae": 5.735,
+    "mdae": null
+  },
+  "notes": null,
+  "puma_version": "4.0.1",
+  "raw_predictions_url": null,
+  "run_metadata": {
+    "completed_at": "2026-12-01T20:30:01.876774Z",
+    "latency_ms_p50": 526,
+    "latency_ms_p95": 1448,
+    "latency_ms_total": 163516,
+    "model": "qwen2.5:3b",
+    "n_instances": 200,
+    "ollama_version": "ollama version is 0.40.19",
+    "scenario": "effort_tawos",
+    "seed": 42,
+    "started_at": "2026-12-01T20:27:12.914213Z",
+    "strategy": "zero_shot",
+    "temperature": 0.0
+  },
+  "schema_version": "1.0.0",
+  "submission_id": "3feb663e-1339-4440-9815-147d445bb8b1",
+  "submitted_at": "2026-12-01T20:31:36.593587Z",
+  "submitter": {
+    "affiliation": null,
+    "consent_public_release": true,
+    "consent_redistribution": true,
+    "consent_research_use": true,
+    "contact": null,
+    "license": "CC-BY-4.0",
+    "name_or_alias": "1of1research"
+  },
+  "sustainability": {
+    "co2_grams_total": 0.5554126189584428,
+    "codecarbon_version": "3.3.3",
+    "country_iso": "ESP",
+    "energy_kwh_total": 0.0018519936358131807,
+    "tracking_mode": "machine"
+  }
+}
