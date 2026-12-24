@@ -61,9 +61,12 @@ At least one of `f1_macro`, `mae`, or `accuracy` must be present:
 
 - `predictions_summary_hash` — lowercase 64-char hex SHA-256, computed by
   `puma share-results` over the canonical CSV of the run's predictions.
+- The predictions themselves go in `submissions/<submission_id>.predictions.jsonl`,
+  which is required from PUMA 4.1.0 on.
 - `payload_signature` — optional, reserved for future signing schemes.
 - `verification_status` — `"unverified"`, `"self-attested"`,
-  `"community-verified"`. Defaults to `"self-attested"`.
+  `"community-verified"`. Defaults to `"self-attested"`. A submission may not declare
+  `"community-verified"`: only the verification workflow can verify.
 
 ## Hardware profiles
 

@@ -5,8 +5,9 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       # Any file under submissions/, so edits, deletions and renames of
-      # existing files reach the immutability guard below.
+      # existing files are refused too.
       - 'submissions/**'
+      - '!submissions/README.md'
 
 # Pull requests from forks always get a read-only token, so this workflow must
 # not label or comment. The result is the check itself plus the job summary.
@@ -16,143 +17,47 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - name: Check out PR head
-        uses: actions/checkout@v4
+      - name: Check out the pull request
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          # Full history of every branch: the diffs below need the merge base.
+          # Full history of every branch: the diff needs the merge base.
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Refuse changes to existing submission files
-        run: |
-          set -euo pipefail
-          BASE="origin/${{ github.base_ref }}"
-          git diff --name-status "${BASE}...HEAD" -- 'submissions/' > submission-changes.txt
-          NOT_ADDED=$(awk '$1 != "A"' submission-changes.txt)
-          if [ -n "$NOT_ADDED" ]; then
-            {
-              echo "Existing files under submissions/ are immutable; only additions are allowed."
-              echo "Modified, deleted or renamed:"
-              echo "$NOT_ADDED"
-            } > validation-errors.txt
-            cat validation-errors.txt
-            exit 1
-          fi
-
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: '3.11'
+          python-version: '3.12'
 
       - name: Install jsonschema
         run: pip install jsonschema==4.23.0
 
-      - name: Identify changed submission files
-        id: changed
-        run: |
-          set -euo pipefail
-          BASE="origin/${{ github.base_ref }}"
-          FILES=$(git diff --name-only --diff-filter=AM "${BASE}...HEAD" -- 'submissions/*.json')
-          echo "files<<EOF" >> "$GITHUB_OUTPUT"
-          echo "$FILES" >> "$GITHUB_OUTPUT"
-          echo "EOF" >> "$GITHUB_OUTPUT"
-          if [ -z "$FILES" ]; then
-            echo "No submission files changed in this PR."
-          else
-            echo "Changed files:"
-            echo "$FILES"
-          fi
-
-      - name: Validate each submission
-        id: validate
-        if: steps.changed.outputs.files != ''
+      - name: Validate
         env:
-          CHANGED_FILES: ${{ steps.changed.outputs.files }}
+          BASE: origin/${{ github.base_ref }}
         run: |
-          python <<'PY'
-          import json
-          import os
-          import sys
-          from pathlib import Path
-
-          from jsonschema import Draft202012Validator
-
-          schema_path = Path("schema/submission.v1.json")
-          schema = json.loads(schema_path.read_text(encoding="utf-8"))
-          validator = Draft202012Validator(schema)
-
-          changed = [
-              line.strip()
-              for line in os.environ.get("CHANGED_FILES", "").splitlines()
-              if line.strip()
-          ]
-          if not changed:
-              print("No changed submission files. Nothing to validate.")
-              sys.exit(0)
-
-          errors: list[str] = []
-          for rel in changed:
-              path = Path(rel)
-              if not path.exists():
-                  errors.append(f"{rel}: file not found in PR head")
-                  continue
-              try:
-                  payload = json.loads(path.read_text(encoding="utf-8"))
-              except json.JSONDecodeError as exc:
-                  errors.append(f"{rel}: invalid JSON ({exc.msg} at line {exc.lineno})")
-                  continue
-
-              schema_errors = sorted(validator.iter_errors(payload), key=lambda e: e.path)
-              for err in schema_errors:
-                  loc = "/".join(str(p) for p in err.absolute_path) or "<root>"
-                  errors.append(f"{rel}: schema error at {loc}: {err.message}")
-
-              submission_id = payload.get("submission_id")
-              expected_name = f"submissions/{submission_id}.json"
-              if expected_name != rel:
-                  errors.append(
-                      f"{rel}: filename does not match submission_id "
-                      f"(expected {expected_name})"
-                  )
-
-              if not schema_errors and expected_name == rel:
-                  print(f"OK: {rel}")
-
-          if errors:
-              print("Validation failed:")
-              for line in errors:
-                  print(f"  - {line}")
-              Path("validation-errors.txt").write_text("\n".join(errors), encoding="utf-8")
-              sys.exit(1)
-          PY
-
-      - name: Write the job summary
-        if: always()
-        env:
-          JOB_STATUS: ${{ job.status }}
-          CHANGED_FILES: ${{ steps.changed.outputs.files }}
-        run: |
-          set -euo pipefail
+          set -uo pipefail
+          # The validator, schema and labels come from the target branch, so a
+          # pull request cannot relax the rules it is checked against.
+          git worktree add --quiet --detach "$RUNNER_TEMP/trusted" "$BASE"
+          python "$RUNNER_TEMP/trusted/scripts/validate_submissions.py" --base "$BASE" > report.txt
+          RESULT=$?
+          cat report.txt
           {
-            if [ "$JOB_STATUS" = "success" ] && [ -n "$CHANGED_FILES" ]; then
-              echo "## Submission is valid"
+            if [ "$RESULT" -eq 0 ]; then
+              echo "## Submission checks passed"
+              echo
+              cat report.txt
               echo
               echo "A maintainer will review and merge it."
-            elif [ "$JOB_STATUS" = "success" ]; then
-              echo "## No submission JSON to validate"
             else
-              echo "## Submission validation failed"
+              echo "## Submission checks failed"
               echo
-              echo '```'
-              if [ -f validation-errors.txt ]; then
-                cat validation-errors.txt
-                echo
-              else
-                echo "No detailed report was produced; see the workflow log."
-              fi
-              echo '```'
+              cat report.txt
               echo
               echo "Fix the issues locally and push a new commit; the workflow runs again."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+          exit "$RESULT"

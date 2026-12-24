@@ -51,7 +51,11 @@ def _http_post(url: str, payload: dict) -> None:
         url,
         data=body,
         method="POST",
-        headers={"Content-Type": "application/json"},
+        # Discord answers 403 (code 1010) to urllib's default User-Agent.
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": "DiscordBot (https://github.com/pumacp/puma-community, 1.0)",
+        },
     )
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:

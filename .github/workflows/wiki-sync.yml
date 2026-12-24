@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Check out main repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           path: main-repo
 
@@ -21,8 +21,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          git config --global user.name "puma-community-bot"
-          git config --global user.email "pumacapstoneproject@gmail.com"
+          git config --global user.name "pumacp"
+          git config --global user.email "266590835+pumacp@users.noreply.github.com"
           if ! git clone \
               "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.wiki.git" \
               wiki-repo; then

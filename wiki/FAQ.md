@@ -7,23 +7,15 @@ see `docs/maintainer-guide.md` in the main repository.
 ## How is my submission validated?
 
 Every Pull Request that adds or modifies a file under `submissions/`
-triggers the `validate-submission` GitHub Actions workflow. The workflow
-checks two things:
+triggers the `validate-submission` GitHub Actions workflow. It checks the
+[JSON Schema](https://github.com/pumacp/puma-community/blob/main/schema/submission.v1.json),
+the consistency of the record and the absence of personal data. If the
+predictions are included, it also recomputes the hash and, for scenarios with
+labels in `reference/`, the metrics.
 
-1. The JSON validates against
-   [`schema/submission.v1.json`](https://github.com/pumacp/puma-community/blob/main/schema/submission.v1.json).
-2. The filename matches the `submission_id` field
-   (`submissions/<submission_id>.json`).
-
-If both checks pass, the workflow adds the `valid` label and the
-`auto-merge-valid` workflow enables GitHub's native auto-merge with the
-squash strategy. If either fails, the workflow adds the `invalid` label and
-posts a sticky PR comment with the error details. Fix the issue locally,
-push a new commit, and the workflow re-runs automatically.
-
-Note that the canonical PII scan runs **client-side** in
-`puma share-results`, not in the CI workflow. The CI step is intentionally
-narrow: schema validity plus filename consistency.
+The result is a check on the pull request, with the details in its summary. If
+it fails, fix the issue locally and push a new commit. A maintainer merges the
+valid submissions.
 
 ## Can I update or correct my submission later?
 
@@ -118,4 +110,4 @@ fallback — the metrics are still meaningful, just bucketed less precisely.
 No. Each PR contains exactly one submission for traceability: a single PR
 maps to a single `submissions/<id>.json` file, a single integrity hash, and
 a single validation run. Submitting N results means opening N PRs, which is
-intentional — each one is independently verifiable and auto-mergeable.
+intentional — each one is independently verifiable.

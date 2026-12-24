@@ -13,6 +13,11 @@ The `<submission_id>` is a UUIDv4 (or, in future schema revisions, a
 content-addressed hash). The validation workflow rejects any PR where the
 filename does not match the `submission_id` field inside the JSON document.
 
+`<submission_id>.predictions.jsonl`, next to it, holds the predictions: one JSON
+object per line, with no issue text. `<submission_id>.verified.json` is written
+by the verification workflow when the hash and the metrics recomputed from the
+predictions match the record.
+
 ## Immutability
 
 Files in this directory are **immutable once merged**. Maintainers will not

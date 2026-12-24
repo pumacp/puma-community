@@ -57,45 +57,49 @@ To publish a schema upgrade:
 
 ## Validation policy and PII handling
 
-The CI workflow `validate-submission.yml` performs only:
+`validate-submission.yml` runs `scripts/validate_submissions.py`, taken from the
+target branch. It checks:
 
-- JSON Schema validation against `schema/submission.v1.json`.
-- A filename-matches-`submission_id` check.
+- the files: only new `<uuid>.json` and `<uuid>.predictions.jsonl`;
+- the JSON Schema, plus dates, latencies, consent and the metric of the scenario;
+- personal data in `notes`, `submitter.affiliation` and `submitter.contact`, with
+  the same patterns as `puma share-results`. Keep both lists in step;
+- the predictions, if included: hash, number and, when `reference/<scenario>.csv`
+  exists, `f1_macro` and `accuracy`. They are required from PUMA 4.1.0 on.
 
-It does **not** scan for personally identifiable information server-side.
-The canonical PII scan runs **client-side** inside `puma share-results`,
-before the submission payload is ever constructed: the tool inspects
-`notes`, `submitter.affiliation`, and `submitter.contact` against a rich
-catalogue of patterns and refuses to build the payload if any match.
+Tests: `python -m unittest discover tests` (needs `jsonschema`).
 
-This is a defence-in-depth gap accepted for v1 simplicity. v2 will add a
-server-side PII scan that mirrors the client-side patterns; until then,
-the recommended submission path (`puma share-results`) is the only
-trusted source of PII filtering.
+## Merging a submission
 
-## Validation workflow trust model
+Nothing is merged automatically.
 
-`validate-submission.yml` labels each PR `valid` or `invalid` based on the
-schema-validation outcome. `auto-merge-valid.yml` triggers on the `valid`
-label and enables GitHub's native auto-merge with the squash strategy.
+1. If the check waits for approval, read the changed files first. Then allow it.
+2. Read the summary of the check. "No predictions" means that the metrics cannot be
+   checked: compare them with similar submissions before merging.
+3. Merge locally and push, so that the merge commit keeps the project identity.
+   Merging on the website signs with the account's public e-mail:
 
-**v1 limitation:** any actor with write access to this repository can
-also add the `valid` label manually. Auto-merge will trigger regardless
-of which actor added the label. Maintainers are trusted not to bypass the
-validation workflow.
+   ```bash
+   git fetch origin pull/<number>/head:pr-<number>
+   git merge --no-ff pr-<number> -m "Merge pull request #<number>: <summary>"
+   git push origin main
+   ```
 
-**v2 plan:** restrict the `auto-merge-valid.yml` trigger to label events
-whose `sender.type == "Bot"` and whose `sender.login` matches the GitHub
-App identity that owns `validate-submission.yml`. This requires
-provisioning a dedicated GitHub App for the repository, which is out of
-scope for v1.
+`main` does not require the check to pass. GitHub would apply that rule to the
+workflows that commit badges and sidecars as well, and block them.
+
+## Verification
+
+`verify-submission.yml` writes `<id>.verified.json` when the predictions of a merged
+submission reproduce its hash and metrics, and then starts the Hugging Face mirror.
+Run it by hand to process every submission that has no sidecar.
 
 ## Badge refresh
 
 `update-badges.yml` runs on every push to `main` that touches
 `submissions/*.json`. It rewrites `badges/submission-count.json` in the
 shields.io endpoint schema and commits the result back to `main` as
-`puma-community-bot <pumacapstoneproject@gmail.com>`. If the badge content does not
+`pumacp`. If the badge content does not
 change, the workflow exits without committing.
 
 ## Releasing the repository

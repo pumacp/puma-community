@@ -10,7 +10,7 @@
 
 PUMA Community v1 is fully serverless. Every piece of infrastructure
 lives inside GitHub: the repository content, the GitHub Actions workflows
-that validate and auto-merge submissions, the Wiki pages, and the
+that validate submissions, the Wiki pages, and the
 outbound mirror workflows that push merged submissions to Hugging Face,
 Zenodo, and Kaggle. This document describes an optional v2 extension —
 an always-on auxiliary service hosted on Oracle Cloud Always Free — that

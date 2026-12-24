@@ -73,9 +73,9 @@ integrity hash, and a link to the schema version it conforms to.
 ## What you'll see
 
 - The PR URL is printed once the command succeeds.
-- A green check appears under the PR once schema validation and integrity
-  verification finish (usually within a minute).
-- A "merged" label appears within a few minutes once auto-merge runs.
+- A green check appears under the PR once the validation finishes, usually within
+  a minute. Your first submission waits until a maintainer allows it to run.
+- A maintainer reviews and merges it.
 - Your submission count contributes to the badges on the repository README
   on the next badge refresh.
 
@@ -86,10 +86,9 @@ common causes are:
 
 - A schema field is out of its allowed range (for example, a probability
   outside `[0, 1]` or a count below 1).
-- The integrity hash does not match the predictions — usually a sign that
+- The hash or the metrics do not match the predictions — usually a sign that
   the submission JSON was edited by hand after generation.
-- The model tag is not in the curated catalog and the submission was not
-  marked as experimental.
+- The predictions file is missing (required from PUMA 4.1.0 on).
 
 Fix the issue locally and re-run `share-results`. A new PR will be opened
 (or the existing one updated, if your branch is still active).

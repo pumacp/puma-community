@@ -47,7 +47,7 @@ determinism guarantees hold on real hardware in the wild.
 ## How collaboration works
 
 The flow is intentionally simple: you submit a Pull Request from your local
-client, the validation workflows run, and on success the PR auto-merges.
+client, the validation workflow runs, and a maintainer merges the valid ones.
 A badge-update job refreshes the submission count, model count, and
 scenario count on the repository README. The full mechanics are described in
 [Submitting Results](Submitting-Results) and [Validation Process](Validation-Process).

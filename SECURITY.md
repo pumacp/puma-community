@@ -23,7 +23,6 @@ In scope:
 
 - The submission JSON Schema (`schema/submission.v1.json`) and the
   validation workflows in `.github/workflows/`.
-- The auto-merge logic (`auto-merge-valid.yml`).
 - The mirror and notification workflows (when activated).
 - The badge generation scripts in `scripts/`.
 
@@ -39,26 +38,27 @@ Out of scope (use a regular GitHub Issue instead):
 
 PUMA Community operates under a good-faith collaborative model:
 
-- Schema validation enforces the structure of submissions but does
-  not verify the truthfulness of the metrics. A determined actor
-  could submit fabricated results that pass schema validation.
-- Cryptographic integrity (SHA-256 over the predictions summary)
-  detects accidental corruption and post-submission tampering but
-  does not certify that the metrics correspond to a real run.
-- The PII scanner in the local client (`puma share-results`)
-  reduces but does not eliminate the risk of accidental PII
-  inclusion. Submitters remain responsible for verifying their
-  submissions before publishing.
+- Validation enforces the structure and consistency of submissions. When the
+  predictions are included, it recomputes their hash and, for scenarios with
+  labels in `reference/`, the metrics.
+- None of this proves that a model was really run: the labels are public, so
+  a determined actor could forge the predictions too. Submissions without
+  predictions can only be reviewed by hand.
+- `puma share-results` and the validation workflow look for personal data in
+  the free-text fields. This reduces but does not eliminate the risk.
+  Submitters remain responsible for reviewing what they publish; a pull
+  request is public as soon as it is opened.
 
 Future versions may introduce signed submissions with public-key
 identity. For v1 the model is explicitly "good-faith collaboration".
 
-## Auto-merge safety
+## Merge safety
 
-The auto-merge workflow applies a path filter: only Pull Requests that
-modify exclusively files under `submissions/` are eligible for
-automatic merge. Any PR touching `.github/`, `schema/`, `scripts/`,
-`docs/`, or any other path requires manual review by a maintainer.
+Nothing is merged automatically: a maintainer merges each submission. The
+validator, the schema and the labels are read from the target branch, so a
+pull request cannot relax the rules it is checked against. A pull request that
+touches `submissions/` may not change any other path. Third-party actions are
+not used, and GitHub's own are pinned by commit.
 
 ## Disclosure timeline
 
