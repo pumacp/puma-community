@@ -281,7 +281,8 @@ def main() -> int:
     args = parser.parse_args()
 
     changed = changes(args.base)
-    if not any(path.startswith("submissions/") for _, _, path in changed):
+    touched = {path for _, _, path in changed if path.startswith("submissions/")}
+    if not touched - {"submissions/README.md"}:
         print("No submission to validate.")
         return 0
     errors = check_changes(changed)

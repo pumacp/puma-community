@@ -148,6 +148,7 @@ class ChangesTest(unittest.TestCase):
 
     def test_deletion_and_unrelated_changes(self):
         self.add("README.md")
+        self.add("submissions/README.md")
         self.assertEqual(self.run_script().returncode, 0)
         (self.repo / f"submissions/{GOOD}.json").unlink()
         self.assertEqual(self.run_script().returncode, 1)

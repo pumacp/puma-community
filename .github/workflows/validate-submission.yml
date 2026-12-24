@@ -7,6 +7,7 @@ on:
       # Any file under submissions/, so edits, deletions and renames of
       # existing files are refused too.
       - 'submissions/**'
+      - '!submissions/README.md'
 
 # Pull requests from forks always get a read-only token, so this workflow must
 # not label or comment. The result is the check itself plus the job summary.

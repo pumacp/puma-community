@@ -125,7 +125,8 @@ of the open-source PUMA Benchmark Tool. PUMA evaluates local, open-weight
 language models on ICT Project Management tasks — issue triage, story-point
 estimation, backlog prioritisation — and produces a self-contained JSON
 report for every run. This repository accepts those reports as Pull Requests,
-validates each one automatically, and a maintainer merges the valid ones. The merged archive is mirrored outward to Hugging Face
+validates each one automatically, and a maintainer merges the valid ones. The
+merged archive is mirrored outward to Hugging Face
 Datasets, Zenodo, and Kaggle so that downstream researchers and tool builders
 can consume the data anywhere it is convenient.
 
