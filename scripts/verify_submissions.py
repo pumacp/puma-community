@@ -1,7 +1,8 @@
 """Write ``<id>.verified.json`` for the submissions that can be verified.
 
 A submission is verified when its predictions are in ``submissions/`` and both the hash
-and the metrics recomputed from them match the record. A submission that only gives a
+and the metrics recomputed from them match the record. If some answers have no valid
+label it is not, because the metrics leave those answers out. A submission that only gives a
 ``raw_predictions_url`` has its hash checked by the Verifier Space. Anything else is
 logged and gets no sidecar. Submissions that already have a sidecar are skipped.
 
@@ -17,7 +18,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from validate_submissions import RECORD, validate
+from validate_submissions import RECOMPUTED, RECORD, validate
 
 VERIFIER_SPACE = "pumaproject/puma-verifier"
 
@@ -50,8 +51,7 @@ def verify(path: Path) -> tuple[str, str]:
         errors, note = validate(path.parent, path.stem)
         if errors:
             return "mismatch", "; ".join(errors)
-        verified = note == "hash and metrics recomputed"
-        return ("verified" if verified else "not_applicable"), note
+        return ("verified" if note == RECOMPUTED else "not_applicable"), note
     if submission.get("raw_predictions_url"):
         return ask_space(submission)
     return "not_applicable", "no predictions to check"

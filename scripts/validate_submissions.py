@@ -42,6 +42,8 @@ PRIMARY_METRIC = {"effort_tawos": "mae", "prioritization_jira": "accuracy"}  # o
 # `puma share-results` sends the predictions from this version on.
 PREDICTIONS_REQUIRED_FROM = (4, 1, 0)
 TOLERANCE = 1e-6
+# The only note with which a submission is marked as verified.
+RECOMPUTED = "hash and metrics recomputed"
 
 # Same patterns as `puma share-results` (src/puma/community/schema.py in pumacp/puma).
 PERSONAL_DATA = {
@@ -220,10 +222,10 @@ def classification_metrics(pairs: list[tuple[str, str]], labels: list[str]) -> d
     }
 
 
-def check_predictions(record: dict[str, Any], rows: list[dict[str, Any]]) -> tuple[list[str], bool]:
-    """Compare the predictions with the record; also tell if the metrics were recomputed."""
+def check_predictions(record: dict[str, Any], rows: list[dict[str, Any]]) -> tuple[list[str], str]:
+    """Compare the predictions with the record; also say what was recomputed."""
     if not rows:
-        return ["the predictions file is empty"], False
+        return ["the predictions file is empty"], ""
     errors = []
     run, metrics = record["run_metadata"], record["metrics"]
     ids = [row["instance_id"] for row in rows]
@@ -234,19 +236,26 @@ def check_predictions(record: dict[str, Any], rows: list[dict[str, Any]]) -> tup
     if predictions_hash(rows) != record["integrity"]["predictions_summary_hash"]:
         errors.append("predictions_summary_hash does not match the predictions")
     labels = reference_labels(run["scenario"])
+    classes = set(labels.values()) if labels else None
+    # Metrics over part of the answers cannot be compared with those of a complete run.
+    unreadable = sum(
+        not r["predicted_label"] or (classes is not None and r["predicted_label"] not in classes)
+        for r in rows
+    )
+    missing = f"; {unreadable} of {len(rows)} answers unreadable" if unreadable else ""
     if labels is None:
-        return errors, False
+        return errors, "hash recomputed, metrics not" + missing
     if unknown := sum(i not in labels for i in ids):
-        return [*errors, f"{unknown} predictions are not of {run['scenario']} instances"], False
+        return [*errors, f"{unknown} predictions are not of {run['scenario']} instances"], ""
     # PUMA leaves unreadable answers out of the metrics.
     pairs = [(labels[r["instance_id"]], p) for r in rows if (p := r["predicted_label"]) is not None]
     if not pairs:
-        return [*errors, "no prediction has a label"], False
+        return [*errors, "no prediction has a label"], ""
     for name, value in classification_metrics(pairs, sorted(set(labels.values()))).items():
         declared = metrics.get(name)
         if declared is not None and abs(declared - value) > TOLERANCE:
             errors.append(f"{name} is {declared}, but the predictions give {value:.6f}")
-    return errors, not errors
+    return errors, RECOMPUTED + missing
 
 
 def validate(folder: Path, uuid: str) -> tuple[list[str], str]:
@@ -267,8 +276,7 @@ def validate(folder: Path, uuid: str) -> tuple[list[str], str]:
             if version >= PREDICTIONS_REQUIRED_FROM:
                 errors.append(f"{uuid}.predictions.jsonl is missing")
             return errors, "no predictions: the metrics cannot be checked, review them by hand"
-        found, recomputed = check_predictions(record, parse_predictions(read(path, "predictions")))
-        note = "hash and metrics recomputed" if recomputed else "hash recomputed, metrics not"
+        found, note = check_predictions(record, parse_predictions(read(path, "predictions")))
         return errors + found, note
     except Rejected as exc:
         return [str(exc)], ""

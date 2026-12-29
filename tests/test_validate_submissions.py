@@ -11,6 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import validate_submissions as v  # noqa: E402
+import verify_submissions as w  # noqa: E402
 
 GOOD = "1d88e49b-5b49-46b9-a8a6-df7bdd5bf80b"  # published with its predictions
 NEW = "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa"
@@ -62,6 +63,58 @@ class ValidateTest(unittest.TestCase):
         self.assertIn("199 predictions", self.errors(predictions=self.predictions.split("\n", 1)[1]))
         foreign = self.predictions.replace("CRIT-001", "OTHER-1")
         self.assertIn("not of triage_jira", self.errors(predictions=foreign))
+
+    def status_with_labels(self, change, scenario="triage_jira"):
+        """Verify the submission after ``change(row, truth, number)`` edits its labels.
+
+        The hash and the metrics of the record are the ones that the edited labels give.
+        """
+        truth = v.reference_labels("triage_jira")
+        rows = [json.loads(line) for line in self.predictions.splitlines()]
+        for number, row in enumerate(rows):
+            row["predicted_label"] = change(row, truth[row["instance_id"]], number)
+        pairs = [(truth[r["instance_id"]], r["predicted_label"]) for r in rows]
+        record = self.changed("integrity", predictions_summary_hash=v.predictions_hash(rows))
+        record["run_metadata"]["scenario"] = scenario
+        record["metrics"].update(
+            v.classification_metrics([p for p in pairs if p[1] is not None], sorted(set(truth.values())))
+        )
+        if scenario == "effort_tawos":
+            record["metrics"]["mae"] = 1.0
+        self.assertEqual(self.errors(record, "\n".join(map(json.dumps, rows))), "")
+        return (*w.verify(self.folder / f"{NEW}.json"), record["metrics"]["f1_macro"])
+
+    def test_unreadable_answers_are_valid_but_not_verified(self):
+        def few_answers(row, truth, number):
+            return row["predicted_label"] if number % 200 < 31 else None
+
+        def only_hits(empty):
+            return lambda row, truth, number: truth if row["predicted_label"] == truth else empty
+
+        for change, missing, f1 in (
+            (few_answers, 169, None),
+            (lambda row, truth, number: truth if number and number % 4 == 0 else None, 151, 1.0),
+            (only_hits(None), 107, 1.0),
+            (only_hits(""), 107, None),
+            (only_hits("Unknown"), 107, None),
+        ):
+            with self.subTest(missing=missing, f1=f1):
+                status, note, declared = self.status_with_labels(change)
+                self.assertEqual(status, "not_applicable")
+                self.assertIn(f"{missing} of 200 answers unreadable", note)
+                if f1:
+                    self.assertEqual(declared, f1)
+
+    def test_unreadable_answers_are_reported_without_reference_labels(self):
+        status, note, _ = self.status_with_labels(
+            lambda row, truth, number: None if number < 5 else truth, scenario="effort_tawos"
+        )
+        self.assertEqual(status, "not_applicable")
+        self.assertIn("metrics not; 5 of 200 answers unreadable", note)
+
+    def test_complete_submission_is_verified(self):
+        status, note, _ = self.status_with_labels(lambda row, truth, number: row["predicted_label"])
+        self.assertEqual((status, note), ("verified", "hash and metrics recomputed"))
 
     def test_predictions_are_required_from_the_version_that_sends_them(self):
         self.assertEqual(self.errors(self.changed(None, puma_version="4.0.1")), "")
