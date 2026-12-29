@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -64,18 +65,19 @@ class ValidateTest(unittest.TestCase):
         foreign = self.predictions.replace("CRIT-001", "OTHER-1")
         self.assertIn("not of triage_jira", self.errors(predictions=foreign))
 
-    def status_with_labels(self, change, scenario="triage_jira"):
+    def status_with_labels(self, change, scenario="triage_jira", keep=lambda row, truth: True):
         """Verify the submission after ``change(row, truth, number)`` edits its labels.
 
         The hash and the metrics of the record are the ones that the edited labels give.
         """
         truth = v.reference_labels("triage_jira")
         rows = [json.loads(line) for line in self.predictions.splitlines()]
+        rows = [row for row in rows if keep(row, truth[row["instance_id"]])]
         for number, row in enumerate(rows):
             row["predicted_label"] = change(row, truth[row["instance_id"]], number)
         pairs = [(truth[r["instance_id"]], r["predicted_label"]) for r in rows]
         record = self.changed("integrity", predictions_summary_hash=v.predictions_hash(rows))
-        record["run_metadata"]["scenario"] = scenario
+        record["run_metadata"].update(scenario=scenario, n_instances=len(rows))
         record["metrics"].update(
             v.classification_metrics([p for p in pairs if p[1] is not None], sorted(set(truth.values())))
         )
@@ -111,6 +113,20 @@ class ValidateTest(unittest.TestCase):
         )
         self.assertEqual(status, "not_applicable")
         self.assertIn("metrics not; 5 of 200 answers unreadable", note)
+
+    def test_part_of_the_reference_items_is_valid_but_not_verified(self):
+        status, note, f1 = self.status_with_labels(
+            lambda row, truth, number: truth, keep=lambda row, truth: row["predicted_label"] == truth
+        )
+        self.assertEqual((status, f1), ("not_applicable", 1.0))
+        self.assertIn("93 of 200 reference items", note)
+
+    def test_external_predictions_are_not_verified(self):
+        record = self.changed(None, puma_version="4.0.1", raw_predictions_url="https://example.com/p")
+        self.assertEqual(self.errors(record), "")
+        for answer, expected in (("verified", "not_applicable"), ("mismatch", "mismatch")):
+            with mock.patch.object(w, "ask_space", return_value=(answer, "x")):
+                self.assertEqual(w.verify(self.folder / f"{NEW}.json")[0], expected)
 
     def test_complete_submission_is_verified(self):
         status, note, _ = self.status_with_labels(lambda row, truth, number: row["predicted_label"])

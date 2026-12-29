@@ -1,10 +1,11 @@
 """Write ``<id>.verified.json`` for the submissions that can be verified.
 
 A submission is verified when its predictions are in ``submissions/`` and both the hash
-and the metrics recomputed from them match the record. If some answers have no valid
-label it is not, because the metrics leave those answers out. A submission that only gives a
-``raw_predictions_url`` has its hash checked by the Verifier Space. Anything else is
-logged and gets no sidecar. Submissions that already have a sidecar are skipped.
+and the metrics recomputed from them match the record. They must cover every item of
+``reference/`` and all have a valid label: metrics over part of the items are not
+comparable. A submission that only gives a ``raw_predictions_url`` has its hash checked by
+the Verifier Space, which does not see the metrics, so it is not verified. Anything else
+is logged and gets no sidecar. Submissions that already have a sidecar are skipped.
 
 By default only the submissions added in the latest push are read; ``--all`` reads every one.
 """
@@ -53,7 +54,10 @@ def verify(path: Path) -> tuple[str, str]:
             return "mismatch", "; ".join(errors)
         return ("verified" if note == RECOMPUTED else "not_applicable"), note
     if submission.get("raw_predictions_url"):
-        return ask_space(submission)
+        status, message = ask_space(submission)
+        if status == "verified":
+            return "not_applicable", "hash confirmed by the Verifier Space, metrics not checked"
+        return status, message
     return "not_applicable", "no predictions to check"
 
 

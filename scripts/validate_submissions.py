@@ -247,6 +247,9 @@ def check_predictions(record: dict[str, Any], rows: list[dict[str, Any]]) -> tup
         return errors, "hash recomputed, metrics not" + missing
     if unknown := sum(i not in labels for i in ids):
         return [*errors, f"{unknown} predictions are not of {run['scenario']} instances"], ""
+    # A file without the hard questions gives better metrics than a complete one.
+    if len(set(ids)) < len(labels):
+        missing = f"; {len(set(ids))} of {len(labels)} reference items" + missing
     # PUMA leaves unreadable answers out of the metrics.
     pairs = [(labels[r["instance_id"]], p) for r in rows if (p := r["predicted_label"]) is not None]
     if not pairs:
