@@ -69,6 +69,16 @@ def _http_post(url: str, payload: dict) -> None:
         raise NotificationError(f"transport error: {exc.reason}") from exc
 
 
+def _evidence(submission_file: Path) -> str:
+    """Say what supports the metrics when the submission is announced.
+
+    It is not verified yet: that happens later, and only if it has predictions.
+    """
+    if submission_file.with_name(f"{submission_file.stem}.predictions.jsonl").is_file():
+        return "predictions included"
+    return "declared by the submitter, without predictions"
+
+
 def _format_fields(submission: dict) -> tuple[list[dict], list[str]]:
     """Return Discord-style fields and Telegram-style bullet lines."""
     metrics = submission.get("metrics") or {}
@@ -94,7 +104,7 @@ def _format_fields(submission: dict) -> tuple[list[dict], list[str]]:
     return fields, bullets
 
 
-def _build_discord_payload(submission: dict) -> dict:
+def _build_discord_payload(submission: dict, evidence: str) -> dict:
     submission_id = str(submission["submission_id"])
     short = submission_id[:12]
     rm = submission.get("run_metadata") or {}
@@ -104,6 +114,7 @@ def _build_discord_payload(submission: dict) -> dict:
     alias = (submission.get("submitter") or {}).get("name_or_alias", "?")
     url = f"{REPO_URL_PREFIX}{submission_id}.json"
     fields, _ = _format_fields(submission)
+    fields.append({"name": "Results", "value": evidence, "inline": False})
     return {
         "content": f"New PUMA Community submission: `{short}`",
         "embeds": [
@@ -117,7 +128,7 @@ def _build_discord_payload(submission: dict) -> dict:
     }
 
 
-def _build_telegram_payload(submission: dict, chat_id: str) -> dict:
+def _build_telegram_payload(submission: dict, chat_id: str, evidence: str) -> dict:
     submission_id = str(submission["submission_id"])
     short = submission_id[:12]
     rm = submission.get("run_metadata") or {}
@@ -134,29 +145,30 @@ def _build_telegram_payload(submission: dict, chat_id: str) -> dict:
         f"Scenario: `{scenario}`\n"
         f"Model: `{model}`\n"
         f"Strategy: `{strategy}`\n"
-        f"Submitter: `{alias}`\n\n"
+        f"Submitter: `{alias}`\n"
+        f"Results: {evidence}\n\n"
         f"{metrics_block}\n\n"
         f"[View on GitHub]({url})"
     )
     return {"chat_id": chat_id, "text": text, "parse_mode": "Markdown"}
 
 
-def _send_discord(submission: dict) -> None:
+def _send_discord(submission: dict, evidence: str) -> None:
     webhook = os.environ.get("DISCORD_WEBHOOK_URL")
     if not webhook:
         raise NotificationError("DISCORD_WEBHOOK_URL is not set")
     log.info("posting to Discord webhook %s", mask(webhook))
-    _http_post(webhook, _build_discord_payload(submission))
+    _http_post(webhook, _build_discord_payload(submission, evidence))
 
 
-def _send_telegram(submission: dict) -> None:
+def _send_telegram(submission: dict, evidence: str) -> None:
     token = os.environ.get("TELEGRAM_BOT_TOKEN")
     chat_id = os.environ.get("TELEGRAM_CHAT_ID")
     if not token or not chat_id:
         raise NotificationError("TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are required")
     log.info("posting to Telegram (bot %s)", mask(token))
     url = f"{TELEGRAM_API_HOST}/bot{token}/sendMessage"
-    _http_post(url, _build_telegram_payload(submission, chat_id))
+    _http_post(url, _build_telegram_payload(submission, chat_id, evidence))
 
 
 def main() -> int:
@@ -174,11 +186,12 @@ def main() -> int:
         log.error("invalid JSON in %s: %s", args.submission_file, exc.msg)
         return 1
 
+    evidence = _evidence(args.submission_file)
     try:
         if args.channel == "discord":
-            _send_discord(payload)
+            _send_discord(payload, evidence)
         else:
-            _send_telegram(payload)
+            _send_telegram(payload, evidence)
     except NotificationError as exc:
         log.error("notification failed: %s", exc)
         return 1
