@@ -56,6 +56,18 @@ class ValidateTest(unittest.TestCase):
         record = self.changed("metrics", f1_macro=1.0, accuracy=1.0)
         self.assertIn("f1_macro is 1.0, but", self.errors(record, self.predictions))
 
+    def test_small_metric_differences_are_rejected(self):
+        accuracy = self.record["metrics"]["accuracy"]
+        record = self.changed("metrics", accuracy=accuracy + 0.001)
+        self.assertIn("accuracy is", self.errors(record, self.predictions))
+
+    def test_repeated_items_are_rejected(self):
+        rows = [json.loads(line) for line in self.predictions.splitlines()]
+        rows[1] = rows[0]
+        record = self.changed("integrity", predictions_summary_hash=v.predictions_hash(rows))
+        found = self.errors(record, "\n".join(map(json.dumps, rows)))
+        self.assertIn("repeat an instance_id", found)
+
     def test_edited_predictions_are_rejected(self):
         edited = self.predictions.replace('"Critical"', '"Major"', 1)
         self.assertIn("predictions_summary_hash", self.errors(predictions=edited))
@@ -212,7 +224,8 @@ class ChangesTest(unittest.TestCase):
         (self.repo / "submissions/link.json").symlink_to("/etc/hostname")
         result = self.run_script()
         self.assertEqual(result.returncode, 1)
-        for text in ("x.html", "verified.json", "without their", "immutable", "README.md", "regular"):
+        for text in ("x.html", "verified.json", "without their", "immutable", "README.md", "regular",
+                     "may not change other files"):
             self.assertIn(text, result.stdout)
 
     def test_deletion_and_unrelated_changes(self):
